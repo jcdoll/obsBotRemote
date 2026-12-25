@@ -446,6 +446,10 @@ let deskPayload = expectNoThrow("build OBSBOT desk AI payload") {
 }
 expect(Array(deskPayload.prefix(4)) == [0x16, 0x02, 0x05, 0x00], "OBSBOT desk AI payload bytes")
 
+let never = OBSBOTRemoteProtocol.makeAutoSleepPayload(.never)
+expect(never == [0x0B, 0x02] + Array(repeating: 0, count: 58), "disable only auto sleep")
+let twoHours = OBSBOTRemoteProtocol.makeAutoSleepPayload(.twoHours)
+expect(Array(twoHours.prefix(4)) == [0x0B, 0x02, 0x20, 0x1C], "two-hour timer in seconds")
 let hdrPayload = OBSBOTRemoteProtocol.makeHDRPayload(enabled: true)
 expect(Array(hdrPayload.prefix(3)) == [0x01, 0x01, 0x01], "OBSBOT HDR payload bytes")
 let faceAEPayload = OBSBOTRemoteProtocol.makeFaceAEPayload(enabled: false)
@@ -724,6 +728,8 @@ do {
 var statusBytes = [UInt8](repeating: 0, count: 60)
 statusBytes[6] = 1
 statusBytes[7] = 1
+statusBytes[10] = 0x58
+statusBytes[11] = 0x02
 statusBytes[13] = 1
 statusBytes[14] = 1
 statusBytes[17] = 2
@@ -732,11 +738,29 @@ statusBytes[39] = 0x0C
 let settingsSnapshot = expectNoThrow("parse OBSBOT camera settings") {
   try OBSBOTCameraSettingsSnapshot(statusBytes: statusBytes)
 }
+expect(settingsSnapshot.autoSleepSeconds == 600, "Tiny 3 ten-minute auto sleep readback")
 expect(settingsSnapshot.hdrEnabled, "OBSBOT HDR status parse")
 expect(settingsSnapshot.faceAutoExposureEnabled, "OBSBOT face AE status parse")
 expect(settingsSnapshot.faceAutoFocusEnabled, "OBSBOT face focus status parse")
 expect(settingsSnapshot.autoFocusEnabled, "OBSBOT auto focus status parse")
 expect(settingsSnapshot.fieldOfView == .narrow, "OBSBOT FOV status parse")
+let disabledTimer = expectNoThrow("parse disabled auto sleep") {
+  try OBSBOTCameraSettingsSnapshot(statusBytes: Array(repeating: 0, count: 60))
+}
+expect(disabledTimer.autoSleepSeconds == 0, "zero timeout means Never")
+let unknownTimer = expectNoThrow("parse non-preset auto sleep") {
+  var bytes = statusBytes
+  bytes[10] = 0xFF
+  bytes[11] = 0xFF
+  return try OBSBOTCameraSettingsSnapshot(statusBytes: bytes)
+}
+expect(unknownTimer.autoSleepSeconds == -1, "preserve signed timer status")
+do {
+  _ = try OBSBOTCameraSettingsSnapshot(statusBytes: Array(statusBytes.prefix(11)))
+  expect(false, "truncated timer must not appear as Never")
+} catch UVCRequestError.shortRead {
+  // Expected when the high byte is missing.
+}
 let gestureSnapshot = expectNoThrow("parse OBSBOT gesture settings") {
   try OBSBOTGestureSettingsSnapshot(statusBytes: statusBytes)
 }

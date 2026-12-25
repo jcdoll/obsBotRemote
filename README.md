@@ -26,7 +26,7 @@ Homebrew trust is a local allowlist for loading non-official tap items. It is se
 brew untrust --cask jcdoll/tap/obsbot-remote
 ```
 
-Connect the OBSBOT Smart Remote 2 USB dongle and the OBSBOT camera before launching the app. The menu bar video icon opens the app menu with Start/Stop, Camera Controls, Log, and Quit.
+Connect the OBSBOT Smart Remote 2 USB dongle and the OBSBOT camera before launching the app. The menu bar video icon opens the app menu with Start/Stop, Camera Controls, Auto Sleep, Log, and Quit.
 
 Uninstall:
 
@@ -43,6 +43,8 @@ open -a "OBSBOT Remote"
 ```
 
 The app starts remote control immediately. Use the menu bar icon to stop or restart control, open camera controls, open the log, or quit.
+
+Choose **Auto Sleep** from the menu bar to check the camera's idle timer. Choose **Never** to disable automatic sleep, or select a delay from 2 minutes to 2 hours. The app writes the timer to the camera and checks the result. Manual Sleep and Wake still work.
 
 Camera Controls opens a normal macOS window for wake/sleep, pan/tilt, center, zoom, AI mode, advanced camera settings, image controls, and full camera reset. The pan/tilt and zoom step-size controls are shared with the remote, so changing them in the window changes how far each remote button press moves.
 

@@ -76,6 +76,9 @@ private final class MenuAppDelegate: NSObject, NSApplicationDelegate, NSMenuDele
     controlsItem.target = self
     menu.addItem(controlsItem)
 
+    let sleepItem = menu.addItem(withTitle: "Auto Sleep", action: nil, keyEquivalent: "")
+    sleepItem.submenu = runner.autoSleep.menu
+
     let logItem = NSMenuItem(title: "Log...", action: #selector(showLog(_:)), keyEquivalent: "")
     logItem.target = self
     menu.addItem(logItem)
@@ -121,6 +124,9 @@ final class RemoteControlRunner: ObservableObject {
   @Published private(set) var logText = ""
 
   private let coordinator = CameraControlCoordinator()
+  lazy var autoSleep = AutoSleepMenu(coordinator: coordinator) { [weak self] message in
+    self?.appendControlLog(message)
+  }
   private var session: RemoteHotKeyControlSession?
   private var logWindow: NSWindow?
   private var logWindowDelegate: WindowCloseDelegate?
