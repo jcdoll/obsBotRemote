@@ -46,7 +46,11 @@ The app starts listening for remote shortcuts at launch. Choose **Stop Remote** 
 
 Choose **Auto Sleep** from the menu bar to check the camera's idle timer. Choose **Never** to disable automatic sleep, or select a delay from 2 minutes to 2 hours. The app writes the timer to the camera and checks the result. Manual Sleep and Wake still work.
 
-Camera Controls opens a normal macOS window for wake/sleep, pan/tilt, center, zoom, AI mode, advanced camera settings, image controls, and full camera reset. The pan/tilt and zoom step-size controls are shared with the remote, so changing them in the window changes how far each remote button press moves.
+Open **Camera Controls** from the menu bar. **Refresh** reads the current settings. **Sleep** and **Wake** control camera power from any tab.
+
+- **Camera** has pan, tilt, center, zoom, AI modes and hand gestures. Hold a direction or zoom button to repeat. Step sizes also apply to the remote. **Factory Reset** asks for confirmation before restoring all camera settings and rebooting.
+- **Image** has field of view, HDR, face exposure and focus, brightness, contrast, saturation and white balance. Turn off **Auto White Balance** to adjust the temperature in kelvin. **Reset Image** restores the picture adjustments and auto white balance.
+- **Audio** shows the Tiny 3's active microphone, automatic switching and built-in pickup mode. Turn on a paired wireless mic and click **Refresh** to see its battery, mute status and available noise reduction levels. Noise reduction applies to all connected transmitters. **Mac Input** adjusts volume and mute across apps using the Tiny 3. It requires a single matching USB microphone and leaves the Mac's default input selection alone.
 
 Normal Homebrew users do not need to run key capture. The app ships with the default Smart Remote 2 keymap.
 

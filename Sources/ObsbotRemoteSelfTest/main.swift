@@ -769,4 +769,71 @@ expect(gestureSnapshot.autoFrameMode == .halfBody, "OBSBOT gesture mode status p
 expect(gestureSnapshot.zoomEnabled, "OBSBOT gesture zoom status parse")
 expect(gestureSnapshot.zoomRatio == 200, "OBSBOT gesture zoom ratio status parse")
 
+// Tiny 3 selector 6 and RM replies, including stale receiver data after disconnect.
+var audioBytes = [UInt8](repeating: 0, count: 60)
+audioBytes[0] = 46
+audioBytes[40] = 0x10
+var wirelessBytes: [UInt8] = [0, 38, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+let builtin = expectNoThrow("read built-in mic") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: [1, 1, 1], wireless: wirelessBytes)
+}
+expect(
+  builtin.source == .builtIn && builtin.pickup == .directional && builtin.automatic == true,
+  "built-in directional, automatic source")
+expect(
+  builtin.transmitters.isEmpty
+    && !OBSBOTAudioChange.noiseReduction(.high, microphones: [1]).available(on: builtin),
+  "receiver settings alone cannot authorize a wireless write")
+audioBytes[40] = 0x13
+audioBytes[41] = 2
+let partialAudio = expectNoThrow("missing wireless readback") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: [1], wireless: [])
+}
+expect(
+  partialAudio.source == .wireless && partialAudio.transmitters.count == 1
+    && partialAudio.transmitters.first?.battery == nil && partialAudio.automatic == nil,
+  "connected mic with unknown battery and selection")
+expect(
+  !OBSBOTAudioChange.pickup(.spatial).available(on: partialAudio),
+  "wireless source cannot change built-in pickup")
+audioBytes[41] = 6
+wirelessBytes[2] = 9
+wirelessBytes[4] = 3
+wirelessBytes[7] = 76
+wirelessBytes[8] = 255
+let pair = expectNoThrow("two wireless transmitters") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: [0, 0, 0], wireless: wirelessBytes)
+}
+expect(
+  pair.transmitters.count == 2 && pair.transmitters[0].muted == true
+    && pair.transmitters[0].battery == 76 && pair.transmitters[0].noiseReduction == .off
+    && pair.transmitters[1].muted == false && pair.transmitters[1].noiseReduction == .high
+    && pair.transmitters[1].battery == nil, "separate transmitter flags and invalid battery")
+expect(
+  !OBSBOTAudioChange.noiseReduction(.high, microphones: [1]).available(on: pair),
+  "do not change both microphones when only one was visible")
+expect(
+  OBSBOTAudioChange.noiseReduction(.high, microphones: [1, 2]).available(on: pair),
+  "a shared noise setting can target both visible microphones")
+audioBytes[41] = 3
+let bluetooth = expectNoThrow("BT source") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: nil, wireless: wirelessBytes)
+}
+expect(
+  bluetooth.bluetooth && bluetooth.transmitters.isEmpty, "Bluetooth is not a 2.4 GHz transmitter")
+audioBytes[0] = 20
+do {
+  _ = try OBSBOTAudioStatus(status: audioBytes, selection: nil, wireless: nil)
+  expect(false, "short status padded to 60 bytes must not imply built-in mic")
+} catch UVCRequestError.invalidResponse {
+  // Unsupported status layout.
+}
+let noiseOff = OBSBOTAudioChange.noiseReduction(.off, microphones: [1]).packet(sequence: 1)
+let noiseMid = OBSBOTAudioChange.noiseReduction(.medium, microphones: [1]).packet(sequence: 2)
+expect(
+  noiseOff[16...19] == [3, 0, 0, 0] && noiseMid[16...19] == [3, 1, 2, 0],
+  "SDK noise suppression enable and level are separate")
+expect(
+  OBSBOTAudioChange.pickup(.pure).packet(sequence: 1).prefix(4) == [0x22, 2, 0, 5],
+  "SDK original sound mode uses built-in source")
 print("self-test passed")

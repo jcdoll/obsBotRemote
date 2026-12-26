@@ -9,6 +9,16 @@ struct RepeatButton<Label: View>: View {
   @State private var isPressed = false
 
   var body: some View {
+    if #available(macOS 14, *) {
+      Button(action: action, label: label)
+        .buttonStyle(.bordered)
+        .buttonRepeatBehavior(repeatAction == nil ? .disabled : .enabled)
+    } else {
+      legacyButton
+    }
+  }
+
+  private var legacyButton: some View {
     Button(action: {}) {
       label()
     }
@@ -22,6 +32,7 @@ struct RepeatButton<Label: View>: View {
           stopRepeating()
         }
     )
+    .accessibilityAction { action() }
     .onDisappear {
       stopRepeating()
     }

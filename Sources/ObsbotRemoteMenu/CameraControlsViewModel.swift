@@ -1,12 +1,16 @@
 import Combine
+import Foundation
 import ObsbotRemoteCore
 
 @MainActor
 final class CameraControlsViewModel: ObservableObject {
   @Published var panText = "Pan 0"
   @Published var tiltText = "Tilt 0"
-  @Published var zoomText = "Zoom 0"
-  @Published var aiModeText = "Unknown"
+  @Published var audio: CameraAudio?
+  @Published var audioBusy = false
+  @Published var audioError: String?
+  @Published var statusTitle = "Connecting\u{2026}"
+  @Published var aiModeNote: String?
   @Published var zoomValue = 0.0
   @Published var zoomRange = 0.0...100.0
   @Published var aiModeChoice = CameraAIModeChoice.off
@@ -69,12 +73,14 @@ final class CameraControlsViewModel: ObservableObject {
         return
       }
 
+      guard generation == self.readbackGeneration else { return }
       switch result {
-      case .success(let snapshot):
-        if generation == self.readbackGeneration {
-          self.apply(snapshot)
-        }
+      case .success(let (status, snapshot)):
+        self.setStatus(status)
+        if let snapshot { self.apply(snapshot) }
       case .failure(let message):
+        self.runStatus = nil
+        self.statusTitle = "Camera unavailable"
         self.log("Camera error: \(message)")
       }
     }
@@ -100,7 +106,16 @@ final class CameraControlsViewModel: ObservableObject {
     }
   }
 
+  var canTogglePower: Bool {
+    switch runStatus {
+    case .run, .sleep, .privacy: true
+    default: false
+    }
+  }
+
   func togglePower() {
+    guard canTogglePower else { return }
+    invalidateReadback()
     let target: OBSBOTRunStatus
     switch runStatus {
     case .some(.run):
@@ -109,6 +124,8 @@ final class CameraControlsViewModel: ObservableObject {
       target = .run
     }
 
+    runStatus = nil
+    statusTitle = target == .run ? "Waking camera\u{2026}" : "Putting camera to sleep\u{2026}"
     switch target {
     case .run:
       coordinator.wake { [weak self] result in
@@ -165,7 +182,7 @@ final class CameraControlsViewModel: ObservableObject {
   func setAIMode(_ choice: CameraAIModeChoice) {
     invalidateReadback()
     aiModeChoice = choice
-    aiModeText = choice.title
+    aiModeNote = nil
     runCommand(
       refreshAfterSuccess: true,
       { completion in
@@ -176,7 +193,6 @@ final class CameraControlsViewModel: ObservableObject {
 
   func setDisplayedZoom(_ value: Double) {
     zoomValue = value
-    zoomText = "Zoom \(Int(value.rounded()))"
   }
 
   func setHDR(_ enabled: Bool) {
@@ -287,9 +303,12 @@ final class CameraControlsViewModel: ObservableObject {
   ) {
     switch result {
     case .success(let message):
-      runStatus = target
+      setStatus(target)
+      if audio != nil { refreshAudio() }
+      if target == .run { loadInitialState() }
       log(message)
     case .failure(let message):
+      statusTitle = "Power unconfirmed"
       log("Camera error: \(message)")
     }
   }
@@ -301,7 +320,6 @@ final class CameraControlsViewModel: ObservableObject {
 
   private func applyDisplayedZoom(_ zoom: Int) {
     zoomValue = Double(zoom)
-    zoomText = "Zoom \(zoom)"
   }
 
   private func applyDisplayedMove(_ direction: CameraControlDirection) {
@@ -321,19 +339,31 @@ final class CameraControlsViewModel: ObservableObject {
   private func applyDisplayedPanTilt(pan: Int32, tilt: Int32) {
     panValue = pan
     tiltValue = tilt
-    panText = "Pan \(pan)"
-    tiltText = "Tilt \(tilt)"
+    panText = "Pan \(degrees(pan))"
+    tiltText = "Tilt \(degrees(tilt))"
+  }
+
+  func setStatus(_ status: OBSBOTRunStatus?) {
+    runStatus = status
+    switch status {
+    case .run: statusTitle = "Camera awake"
+    case .sleep: statusTitle = "Camera asleep"
+    case .privacy: statusTitle = "Privacy mode"
+    case .unknown: statusTitle = "Unknown camera state"
+    case nil: statusTitle = "Resetting camera\u{2026}"
+    }
   }
 
   private func apply(_ snapshot: CameraControlSnapshot) {
-    runStatus = snapshot.runStatus
     applyDisplayedPanTilt(pan: snapshot.panTilt.pan, tilt: snapshot.panTilt.tilt)
     applyDisplayedZoom(snapshot.zoom)
     zoomValue = Double(snapshot.zoom)
     zoomRange = Double(snapshot.zoomRange.minimum)...Double(snapshot.zoomRange.maximum)
-    aiModeText = snapshot.aiMode.userFacingName
     if let choice = CameraAIModeChoice(mode: snapshot.aiMode) {
       aiModeChoice = choice
+      aiModeNote = nil
+    } else {
+      aiModeNote = snapshot.aiMode.userFacingName
     }
     apply(snapshot.advancedSettings)
     if let imageControls = snapshot.imageControls {
@@ -377,4 +407,8 @@ final class CameraControlsViewModel: ObservableObject {
 
 private func clampedInt32(_ value: Int32, plus delta: Int32) -> Int32 {
   Int32(max(Int64(Int32.min), min(Int64(Int32.max), Int64(value) + Int64(delta))))
+}
+
+private func degrees(_ value: Int32) -> String {
+  (Double(value) / 3600).formatted(.number.precision(.fractionLength(0...1))) + "\u{00B0}"
 }

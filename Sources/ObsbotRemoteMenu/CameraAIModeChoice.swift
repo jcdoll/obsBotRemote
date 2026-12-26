@@ -17,7 +17,7 @@ enum CameraAIModeChoice: String, CaseIterable, Identifiable {
     case .track:
       "Track"
     case .upper:
-      "Upper"
+      "Upper Body"
     case .closeUp:
       "Close-up"
     case .hand:

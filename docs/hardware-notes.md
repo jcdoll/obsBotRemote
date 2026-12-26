@@ -126,3 +126,11 @@ swift run obsbot-remote camera-gesture --gesture-record off
 swift run obsbot-remote camera-gesture --gesture-auto-frame off --selector6-gesture-zoom off
 swift run obsbot-remote camera-gesture --gesture-mode close-up --gesture-zoom-ratio 200
 ```
+
+## Tiny 3 audio
+
+The SDK for OBSBOT Center 2.1.0.10 describes the packed fields in `Device::CameraStatus.tiny`. Selector 6 byte 40 stores the source in bits 0-2 and the built-in pickup mode in bits 3-7. Byte 41 distinguishes 2.4 GHz and Bluetooth in bit 0 and reports online transmitter slots in bits 1-2. The receiver can return settings for offline slots. Only show details for online slots. The built-in mode command uses `cameraSetAudioModeU` with source zero.
+
+The SDK's RM commands use selector 2, V3 set 2, route 2. Audio selection uses `0x22A` and `0x22B`. Wireless status uses `0x300` with a 16-byte `DevTWSInfo` reply. Noise reduction uses `0x302` with function 3, an enable byte and a little-endian level. The window rechecks the connected slots before writing and reads back each setting.
+
+Core Audio exposes input volume and mute on the main input element of the OBSBOT Tiny 3 Microphone USB device. These are shared macOS device settings. Reading and changing them does not open a capture stream.
