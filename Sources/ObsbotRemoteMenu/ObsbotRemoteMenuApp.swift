@@ -66,7 +66,7 @@ private final class MenuAppDelegate: NSObject, NSApplicationDelegate, NSMenuDele
     menu.addItem(.separator())
 
     let startStopItem = NSMenuItem(
-      title: "Start", action: #selector(toggleRemoteControl(_:)), keyEquivalent: "")
+      title: remoteActionTitle, action: #selector(toggleRemoteControl(_:)), keyEquivalent: "")
     startStopItem.target = self
     startStopMenuItem = startStopItem
     menu.addItem(startStopItem)
@@ -93,10 +93,14 @@ private final class MenuAppDelegate: NSObject, NSApplicationDelegate, NSMenuDele
     return menu
   }
 
+  private var remoteActionTitle: String {
+    runner.isRunning ? "Stop Remote" : "Start Remote"
+  }
+
   private func updateMenuItems() {
     titleMenuItem?.title = "OBSBOT Remote"
     statusMenuItem?.title = runner.status
-    startStopMenuItem?.title = runner.isRunning ? "Stop" : "Start"
+    startStopMenuItem?.title = remoteActionTitle
   }
 
   @objc private func toggleRemoteControl(_ sender: NSMenuItem) {
