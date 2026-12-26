@@ -142,7 +142,7 @@ extension OBSBOTRemoteProtocol {
     )
   }
 
-  private static func rmResponsePayload(
+  static func rmResponsePayload(
     from bytes: [UInt8],
     matchingSequence sequence: UInt16?,
     commandSet expectedCommandSet: UInt8,

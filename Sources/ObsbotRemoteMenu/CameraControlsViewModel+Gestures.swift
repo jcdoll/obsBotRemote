@@ -16,6 +16,10 @@ extension CameraControlsViewModel {
       refreshAfterSuccess: false,
       onSuccess: { [weak self] in
         self?.lastConfirmedHandGesturesEnabled = enabled
+        if !enabled {
+          self?.aiModeChoice = .off
+          self?.aiModeNote = nil
+        }
       },
       onFailure: { [weak self] in
         self?.handGesturesEnabled = previousValue

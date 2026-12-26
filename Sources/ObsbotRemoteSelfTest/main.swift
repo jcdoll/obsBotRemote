@@ -446,6 +446,10 @@ let deskPayload = expectNoThrow("build OBSBOT desk AI payload") {
 }
 expect(Array(deskPayload.prefix(4)) == [0x16, 0x02, 0x05, 0x00], "OBSBOT desk AI payload bytes")
 
+let never = OBSBOTRemoteProtocol.makeAutoSleepPayload(.never)
+expect(never == [0x0B, 0x02] + Array(repeating: 0, count: 58), "disable only auto sleep")
+let twoHours = OBSBOTRemoteProtocol.makeAutoSleepPayload(.twoHours)
+expect(Array(twoHours.prefix(4)) == [0x0B, 0x02, 0x20, 0x1C], "two-hour timer in seconds")
 let hdrPayload = OBSBOTRemoteProtocol.makeHDRPayload(enabled: true)
 expect(Array(hdrPayload.prefix(3)) == [0x01, 0x01, 0x01], "OBSBOT HDR payload bytes")
 let faceAEPayload = OBSBOTRemoteProtocol.makeFaceAEPayload(enabled: false)
@@ -724,6 +728,8 @@ do {
 var statusBytes = [UInt8](repeating: 0, count: 60)
 statusBytes[6] = 1
 statusBytes[7] = 1
+statusBytes[10] = 0x58
+statusBytes[11] = 0x02
 statusBytes[13] = 1
 statusBytes[14] = 1
 statusBytes[17] = 2
@@ -732,11 +738,29 @@ statusBytes[39] = 0x0C
 let settingsSnapshot = expectNoThrow("parse OBSBOT camera settings") {
   try OBSBOTCameraSettingsSnapshot(statusBytes: statusBytes)
 }
+expect(settingsSnapshot.autoSleepSeconds == 600, "Tiny 3 ten-minute auto sleep readback")
 expect(settingsSnapshot.hdrEnabled, "OBSBOT HDR status parse")
 expect(settingsSnapshot.faceAutoExposureEnabled, "OBSBOT face AE status parse")
 expect(settingsSnapshot.faceAutoFocusEnabled, "OBSBOT face focus status parse")
 expect(settingsSnapshot.autoFocusEnabled, "OBSBOT auto focus status parse")
 expect(settingsSnapshot.fieldOfView == .narrow, "OBSBOT FOV status parse")
+let disabledTimer = expectNoThrow("parse disabled auto sleep") {
+  try OBSBOTCameraSettingsSnapshot(statusBytes: Array(repeating: 0, count: 60))
+}
+expect(disabledTimer.autoSleepSeconds == 0, "zero timeout means Never")
+let unknownTimer = expectNoThrow("parse non-preset auto sleep") {
+  var bytes = statusBytes
+  bytes[10] = 0xFF
+  bytes[11] = 0xFF
+  return try OBSBOTCameraSettingsSnapshot(statusBytes: bytes)
+}
+expect(unknownTimer.autoSleepSeconds == -1, "preserve signed timer status")
+do {
+  _ = try OBSBOTCameraSettingsSnapshot(statusBytes: Array(statusBytes.prefix(11)))
+  expect(false, "truncated timer must not appear as Never")
+} catch UVCRequestError.shortRead {
+  // Expected when the high byte is missing.
+}
 let gestureSnapshot = expectNoThrow("parse OBSBOT gesture settings") {
   try OBSBOTGestureSettingsSnapshot(statusBytes: statusBytes)
 }
@@ -745,4 +769,126 @@ expect(gestureSnapshot.autoFrameMode == .halfBody, "OBSBOT gesture mode status p
 expect(gestureSnapshot.zoomEnabled, "OBSBOT gesture zoom status parse")
 expect(gestureSnapshot.zoomRatio == 200, "OBSBOT gesture zoom ratio status parse")
 
+// Tiny 3 selector 6 and RM replies, including stale receiver data after disconnect.
+var audioBytes = [UInt8](repeating: 0, count: 60)
+audioBytes[0] = 46
+audioBytes[40] = 0x10
+var wirelessBytes: [UInt8] = [0, 38, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+let builtin = expectNoThrow("read built-in mic") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: [1, 1, 1], wireless: wirelessBytes)
+}
+expect(
+  builtin.source == .builtIn && builtin.pickup == .directional && builtin.automatic == true,
+  "built-in directional, automatic source")
+expect(
+  builtin.transmitters.isEmpty
+    && !OBSBOTAudioChange.wireless(.noiseReduction(.high), slots: [.first]).available(on: builtin),
+  "receiver settings alone cannot authorize a wireless write")
+audioBytes[40] = 0x13
+audioBytes[41] = 2
+let partialAudio = expectNoThrow("missing wireless readback") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: [1], wireless: [])
+}
+expect(
+  partialAudio.source == .wireless && partialAudio.transmitters.count == 1
+    && partialAudio.transmitters.first?.battery == nil && partialAudio.automatic == nil,
+  "connected mic with unknown battery and selection")
+expect(
+  !OBSBOTAudioChange.pickup(.spatial).available(on: partialAudio),
+  "wireless source cannot change built-in pickup")
+audioBytes[41] = 6
+wirelessBytes[2] = 9
+wirelessBytes[4] = 3
+wirelessBytes[7] = 76
+wirelessBytes[8] = 255
+let pair = expectNoThrow("two wireless transmitters") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: [0, 0, 0], wireless: wirelessBytes)
+}
+expect(
+  pair.transmitters.count == 2 && pair.transmitters[0].muted == true
+    && pair.transmitters[0].battery == 76 && pair.transmitters[0].noiseReduction == .off
+    && pair.transmitters[1].muted == false && pair.transmitters[1].noiseReduction == .high
+    && pair.transmitters[1].battery == nil, "separate transmitter flags and invalid battery")
+expect(
+  !OBSBOTAudioChange.wireless(.noiseReduction(.high), slots: [.first]).available(on: pair),
+  "do not change both microphones when only one was visible")
+expect(
+  OBSBOTAudioChange.wireless(.noiseReduction(.high), slots: [.first, .second]).available(on: pair),
+  "a shared noise setting can target both visible microphones")
+// The camera reports signed transmitter gain, and separate status for each slot.
+wirelessBytes[0] = 2
+wirelessBytes[1] = 0x0B
+wirelessBytes[5] = 0xFA
+wirelessBytes[6] = 4
+wirelessBytes[9] = 2
+wirelessBytes[10] = 3
+let wirelessPair = expectNoThrow("decode two transmitters and extended voice source reply") {
+  try OBSBOTAudioStatus(
+    status: audioBytes, selection: nil, wireless: wirelessBytes, voice: [0, 2, 0])
+}
+let controls = wirelessPair.wireless
+expect(
+  controls?.button == .zoomOne && controls?.buttonEnabled == true && controls?.vibration == true
+    && controls?.led == false && controls?.sound == .stereo
+    && controls?.voiceSource == .second, "wireless receiver settings")
+expect(
+  wirelessPair.transmitters[0].gainDB == -6 && wirelessPair.transmitters[1].gainDB == 4
+    && wirelessPair.transmitters[0].charging == .charging
+    && wirelessPair.transmitters[1].charging == .complete,
+  "per-mic signed gain and charging")
+let changeGain = OBSBOTAudioChange.wireless(.gain(.first, -7), slots: wirelessPair.slots)
+expect(
+  changeGain.available(on: wirelessPair) && !changeGain.available(on: pair),
+  "gain advances by one dB from the current readback")
+let gainPacket = changeGain.packet(sequence: 99)
+expect(
+  gainPacket[1] == 0x25 && gainPacket[9...13] == [0x58, 0x53, 0x2D, 4, 0]
+    && gainPacket[16...19] == [0xF9, 255, 255, 255],
+  "SDK TX1 gain command uses a signed 32-bit payload")
+let muteSecond = OBSBOTAudioChange.wireless(.mute(.second, true), slots: wirelessPair.slots)
+let mutePacket = muteSecond.packet(sequence: 100)
+expect(
+  mutePacket[9...13] == [0x98, 0xD3, 0x2D, 1, 0] && mutePacket[16] == 1,
+  "SDK TX2 mute is addressed to the second transmitter")
+audioBytes[41] = 4
+wirelessBytes[0] = 255
+wirelessBytes[1] = 0x18
+let secondOnly = expectNoThrow("second slot and newer firmware values") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: nil, wireless: wirelessBytes, voice: [1, 2])
+}
+expect(
+  secondOnly.slots == [.second] && secondOnly.transmitters.first?.gainDB == 4
+    && secondOnly.wireless?.button == nil && secondOnly.wireless?.sound == nil
+    && secondOnly.wireless?.voiceSource == nil,
+  "unknown firmware fields do not select a default")
+expect(
+  !muteSecond.available(on: secondOnly)
+    && !OBSBOTAudioChange.wireless(.gain(.first, -5), slots: [.second]).available(on: secondOnly),
+  "a slot change cancels pending updates and offline mic controls")
+expect(
+  partialAudio.wireless == nil && partialAudio.transmitters.first?.gainDB == nil,
+  "partial receiver data does not invent gain or enable changes")
+audioBytes[41] = 3
+let bluetooth = expectNoThrow("BT source") {
+  try OBSBOTAudioStatus(status: audioBytes, selection: nil, wireless: wirelessBytes)
+}
+expect(
+  bluetooth.bluetooth && bluetooth.transmitters.isEmpty, "Bluetooth is not a 2.4 GHz transmitter")
+audioBytes[0] = 20
+do {
+  _ = try OBSBOTAudioStatus(status: audioBytes, selection: nil, wireless: nil)
+  expect(false, "short status padded to 60 bytes must not imply built-in mic")
+} catch UVCRequestError.invalidResponse {
+  // Unsupported status layout.
+}
+let noiseOff = OBSBOTAudioChange.wireless(.noiseReduction(.off), slots: [.first]).packet(
+  sequence: 1)
+let noiseMid = OBSBOTAudioChange.wireless(.noiseReduction(.medium), slots: [.first]).packet(
+  sequence: 2)
+expect(
+  noiseOff[16...19] == [3, 0, 0, 0] && noiseMid[16...19] == [3, 1, 2, 0],
+  "SDK noise suppression enable and level are separate")
+expect(
+  OBSBOTAudioChange.pickup(.pure).packet(sequence: 1).prefix(4) == [0x22, 2, 0, 5],
+  "SDK original sound mode uses built-in source")
 print("self-test passed")

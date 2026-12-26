@@ -44,7 +44,20 @@ public enum OBSBOTFieldOfView: Equatable, Sendable, CustomStringConvertible {
   }
 }
 
+/// Device idle timer presets, in seconds. Zero disables only automatic sleep.
+public enum OBSBOTAutoSleep: Int16, CaseIterable, Sendable {
+  case never = 0
+  case twoMinutes = 120
+  case fiveMinutes = 300
+  case tenMinutes = 600
+  case fifteenMinutes = 900
+  case thirtyMinutes = 1800
+  case oneHour = 3600
+  case twoHours = 7200
+}
+
 public struct OBSBOTCameraSettingsSnapshot: Equatable, Sendable {
+  public var autoSleepSeconds: Int16
   public var hdrEnabled: Bool
   public var faceAutoExposureEnabled: Bool
   public var faceAutoFocusEnabled: Bool
@@ -59,6 +72,7 @@ public struct OBSBOTCameraSettingsSnapshot: Equatable, Sendable {
         actual: UInt32(bytes.count)
       )
     }
+    autoSleepSeconds = Int16(bytes[10]) | (Int16(bytes[11]) << 8)
     hdrEnabled = bytes[6] != 0
     faceAutoExposureEnabled = bytes[7] != 0
     faceAutoFocusEnabled = bytes[13] != 0
@@ -68,6 +82,16 @@ public struct OBSBOTCameraSettingsSnapshot: Equatable, Sendable {
 }
 
 extension OBSBOTRemoteProtocol {
+  /// Encode the SDK's cameraSetSuspendTimeU command for selector 6.
+  public static func makeAutoSleepPayload(_ timer: OBSBOTAutoSleep) -> [UInt8] {
+    var payload = [UInt8](repeating: 0, count: uvcPacketLength)
+    payload[0] = 0x0B
+    payload[1] = 0x02
+    payload[2] = UInt8(timer.rawValue & 0xFF)
+    payload[3] = UInt8(timer.rawValue >> 8)
+    return payload
+  }
+
   public static func makeHDRPayload(enabled: Bool) -> [UInt8] {
     makeStatusSelectorPayload(command: 0x01, value: enabled ? 1 : 0)
   }
@@ -100,6 +124,22 @@ extension UVCController {
       length: OBSBOTRemoteProtocol.uvcPacketLength
     )
     return try OBSBOTCameraSettingsSnapshot(statusBytes: bytes)
+  }
+
+  /// Set the camera's idle timer and require matching firmware readback.
+  public func setOBSBOTAutoSleep(_ timer: OBSBOTAutoSleep) throws {
+    try setExtensionUnitCurrent(
+      unitID: OBSBOTRemoteProtocol.extensionUnitID,
+      selector: OBSBOTRemoteProtocol.statusSelector,
+      payload: OBSBOTRemoteProtocol.makeAutoSleepPayload(timer)
+    )
+    let seconds = try readOBSBOTCameraSettings().autoSleepSeconds
+    guard seconds == timer.rawValue else {
+      throw UVCRequestError.invalidResponse(
+        operation: "Auto Sleep",
+        reason: "expected \(timer.rawValue) seconds, camera reported \(seconds)"
+      )
+    }
   }
 
   public func setOBSBOTHDR(enabled: Bool) throws {

@@ -66,7 +66,7 @@ private final class MenuAppDelegate: NSObject, NSApplicationDelegate, NSMenuDele
     menu.addItem(.separator())
 
     let startStopItem = NSMenuItem(
-      title: "Start", action: #selector(toggleRemoteControl(_:)), keyEquivalent: "")
+      title: remoteActionTitle, action: #selector(toggleRemoteControl(_:)), keyEquivalent: "")
     startStopItem.target = self
     startStopMenuItem = startStopItem
     menu.addItem(startStopItem)
@@ -75,6 +75,9 @@ private final class MenuAppDelegate: NSObject, NSApplicationDelegate, NSMenuDele
       title: "Camera Controls...", action: #selector(showCameraControls(_:)), keyEquivalent: "")
     controlsItem.target = self
     menu.addItem(controlsItem)
+
+    let sleepItem = menu.addItem(withTitle: "Auto Sleep", action: nil, keyEquivalent: "")
+    sleepItem.submenu = runner.autoSleep.menu
 
     let logItem = NSMenuItem(title: "Log...", action: #selector(showLog(_:)), keyEquivalent: "")
     logItem.target = self
@@ -90,10 +93,14 @@ private final class MenuAppDelegate: NSObject, NSApplicationDelegate, NSMenuDele
     return menu
   }
 
+  private var remoteActionTitle: String {
+    runner.isRunning ? "Stop Remote" : "Start Remote"
+  }
+
   private func updateMenuItems() {
     titleMenuItem?.title = "OBSBOT Remote"
     statusMenuItem?.title = runner.status
-    startStopMenuItem?.title = runner.isRunning ? "Stop" : "Start"
+    startStopMenuItem?.title = remoteActionTitle
   }
 
   @objc private func toggleRemoteControl(_ sender: NSMenuItem) {
@@ -121,6 +128,9 @@ final class RemoteControlRunner: ObservableObject {
   @Published private(set) var logText = ""
 
   private let coordinator = CameraControlCoordinator()
+  lazy var autoSleep = AutoSleepMenu(coordinator: coordinator) { [weak self] message in
+    self?.appendControlLog(message)
+  }
   private var session: RemoteHotKeyControlSession?
   private var logWindow: NSWindow?
   private var logWindowDelegate: WindowCloseDelegate?
@@ -205,8 +215,8 @@ final class RemoteControlRunner: ObservableObject {
     )
     let window = NSWindow(contentViewController: controller)
     window.title = "OBSBOT Remote Camera Controls"
-    window.setContentSize(NSSize(width: 480, height: 720))
-    window.minSize = NSSize(width: 480, height: 650)
+    window.setContentSize(CameraControlsWindowView.size)
+    window.contentMinSize = CameraControlsWindowView.size
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     window.isReleasedWhenClosed = false
     let delegate = WindowCloseDelegate { [weak self] in

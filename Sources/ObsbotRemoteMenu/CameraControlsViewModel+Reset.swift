@@ -3,8 +3,9 @@ import Foundation
 extension CameraControlsViewModel {
   func resetCameraToFactoryDefaults() {
     invalidateReadback()
-    runStatus = nil
-    aiModeText = "Unknown"
+    setStatus(nil)
+    aiModeNote = nil
+    audio = nil
 
     runCommand(
       onSuccess: { [weak self] in

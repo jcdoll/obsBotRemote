@@ -18,7 +18,6 @@ struct CameraControlPanTilt: Equatable, Sendable {
 }
 
 struct CameraControlSnapshot: Sendable {
-  var runStatus: OBSBOTRunStatus
   var aiMode: OBSBOTAIMode
   var zoom: Int
   var zoomRange: UVCZoomRange
@@ -81,20 +80,24 @@ final class CameraControlCoordinator: @unchecked Sendable {
   func refresh(
     completion:
       @escaping @MainActor @Sendable (
-        CameraControlCommandResult<CameraControlSnapshot>
+        CameraControlCommandResult<(OBSBOTRunStatus, CameraControlSnapshot?)>
       ) -> Void
   ) {
     enqueue(completion: completion) { coordinator in
+      let status = try coordinator.controller.readOBSBOTRunStatus()
+      guard status == .run else { return (status, nil) }
       let zoomRange = try coordinator.zoomRangeOnCommandQueue()
       let panTilt = try coordinator.controller.readPanTilt()
-      return CameraControlSnapshot(
-        runStatus: try coordinator.controller.readOBSBOTRunStatus(),
-        aiMode: try coordinator.controller.readOBSBOTAIMode(),
-        zoom: try coordinator.controller.readZoom(),
-        zoomRange: zoomRange,
-        panTilt: CameraControlPanTilt(pan: panTilt.pan, tilt: panTilt.tilt),
-        imageControls: coordinator.readImageControlsOnCommandQueue(),
-        advancedSettings: coordinator.readAdvancedSettingsOnCommandQueue()
+      return (
+        status,
+        CameraControlSnapshot(
+          aiMode: try coordinator.controller.readOBSBOTAIMode(),
+          zoom: try coordinator.controller.readZoom(),
+          zoomRange: zoomRange,
+          panTilt: CameraControlPanTilt(pan: panTilt.pan, tilt: panTilt.tilt),
+          imageControls: coordinator.readImageControlsOnCommandQueue(),
+          advancedSettings: coordinator.readAdvancedSettingsOnCommandQueue()
+        )
       )
     }
   }
@@ -202,7 +205,14 @@ final class CameraControlCoordinator: @unchecked Sendable {
   ) {
     enqueue(completion: completion) { coordinator in
       try coordinator.controller.setOBSBOTRunStatus(status)
-      return status == .run ? "Woke camera." : "Put camera to sleep."
+      for _ in 0..<12 {
+        Thread.sleep(forTimeInterval: 0.15)
+        if (try? coordinator.controller.readOBSBOTRunStatus()) == status {
+          return status == .run ? "Woke camera." : "Put camera to sleep."
+        }
+      }
+      throw UVCRequestError.invalidResponse(
+        operation: "Camera power", reason: "No confirmation from camera")
     }
   }
 

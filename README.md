@@ -26,7 +26,7 @@ Homebrew trust is a local allowlist for loading non-official tap items. It is se
 brew untrust --cask jcdoll/tap/obsbot-remote
 ```
 
-Connect the OBSBOT Smart Remote 2 USB dongle and the OBSBOT camera before launching the app. The menu bar video icon opens the app menu with Start/Stop, Camera Controls, Log, and Quit.
+Connect the OBSBOT Smart Remote 2 USB dongle and the OBSBOT camera before launching the app. The video icon opens the menu with Stop Remote or Start Remote, Camera Controls, Auto Sleep, Log, and Quit.
 
 Uninstall:
 
@@ -42,9 +42,23 @@ Launch the app:
 open -a "OBSBOT Remote"
 ```
 
-The app starts remote control immediately. Use the menu bar icon to stop or restart control, open camera controls, open the log, or quit.
+The app starts listening for remote shortcuts at launch. Choose **Stop Remote** to pause the shortcuts or **Start Remote** to enable them again. Camera Controls and Auto Sleep remain available either way.
 
-Camera Controls opens a normal macOS window for wake/sleep, pan/tilt, center, zoom, AI mode, advanced camera settings, image controls, and full camera reset. The pan/tilt and zoom step-size controls are shared with the remote, so changing them in the window changes how far each remote button press moves.
+Choose **Auto Sleep** from the menu bar to check the camera's idle timer. Choose **Never** to disable automatic sleep, or select a delay from 2 minutes to 2 hours. The app writes the timer to the camera and checks the result. Manual Sleep and Wake still work.
+
+Open **Camera Controls** from the menu bar. **Refresh** reads the current settings. **Sleep** and **Wake** control camera power from any tab.
+
+- **Camera** has pan, tilt, center, zoom, AI modes and hand gestures. Hold a direction or zoom button to repeat. Step sizes also apply to the remote. **Factory Reset** asks for confirmation before restoring all camera settings and rebooting.
+- **Image** has field of view, HDR, face exposure and focus, brightness, contrast, saturation and white balance. Turn off **Auto White Balance** to adjust the temperature in kelvin. **Reset Image** restores the picture adjustments and auto white balance.
+- **Audio** shows the active microphone, automatic switching and the built-in pickup mode. **Mac Input** adjusts volume and mute across apps using the Tiny 3. It requires one matching USB microphone and leaves the Mac's default input selection alone.
+
+### Wireless microphones
+
+Turn on a paired wireless mic and click **Refresh** in **Camera Controls > Audio**. Each connected mic has a battery and charging indicator, transmitter mute and gain in 1 dB steps. Adjusting transmitter gain changes the signal before it reaches the Mac.
+
+Noise reduction applies to all connected wireless mics. Expand **More Wireless Settings** for mono or stereo sound, the status LED, vibration and the function button. Enable the button to assign tracking, switching tracking mode, 1x zoom, auto framing or a recording command for OBSBOT Center. OBSBOT Remote does not record audio or video. Voice control source appears when the camera reports it. Wireless changes can take a few seconds to appear. The app waits for confirmation before enabling the controls again.
+
+If a setting cannot be confirmed, the app reports that and reads the settings again. Firmware support varies. After a mic connects or disconnects, click **Refresh** to update the list.
 
 Normal Homebrew users do not need to run key capture. The app ships with the default Smart Remote 2 keymap.
 
