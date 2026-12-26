@@ -63,16 +63,6 @@ struct CameraWirelessView: View {
         Toggle("Mute Mic \(mic.number)", isOn: binding(muted) { .mute(mic.slot, $0) })
       }
     }
-    if let mode = mic.equalizer {
-      Picker("Equalizer", selection: binding(mode) { .equalizer(mic.slot, $0) }) {
-        Text("Off").tag(OBSBOTMicEQ.off)
-        Text("Original").tag(OBSBOTMicEQ.original)
-        Text("Full").tag(OBSBOTMicEQ.full)
-        Text("Bright").tag(OBSBOTMicEQ.bright)
-      }.pickerStyle(.segmented)
-    } else if status.wireless != nil {
-      Text("Equalizer unavailable").foregroundStyle(.secondary)
-    }
   }
 
   @ViewBuilder private func chargingStatus(_ state: OBSBOTMicCharging) -> some View {
@@ -118,8 +108,6 @@ struct CameraWirelessView: View {
       } else {
         Text("Sound mode unavailable").foregroundStyle(.secondary)
       }
-      Toggle("Reduce loud peaks", isOn: binding(settings.peakProtection) { .peakProtection($0) })
-        .help("Use dynamic range compression on the wireless microphone")
       HStack(spacing: 22) {
         Toggle("Status LED", isOn: binding(settings.led) { .led($0) })
         Toggle("Vibration", isOn: binding(settings.vibration) { .vibration($0) })

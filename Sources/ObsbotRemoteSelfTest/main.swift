@@ -817,13 +817,11 @@ expect(
   "a shared noise setting can target both visible microphones")
 // The camera reports signed transmitter gain, and separate status for each slot.
 wirelessBytes[0] = 2
-wirelessBytes[1] = 0x8B
+wirelessBytes[1] = 0x0B
 wirelessBytes[5] = 0xFA
 wirelessBytes[6] = 4
 wirelessBytes[9] = 2
 wirelessBytes[10] = 3
-wirelessBytes[11] = 1
-wirelessBytes[12] = 3
 let wirelessPair = expectNoThrow("decode two transmitters and extended voice source reply") {
   try OBSBOTAudioStatus(
     status: audioBytes, selection: nil, wireless: wirelessBytes, voice: [0, 2, 0])
@@ -831,15 +829,13 @@ let wirelessPair = expectNoThrow("decode two transmitters and extended voice sou
 let controls = wirelessPair.wireless
 expect(
   controls?.button == .zoomOne && controls?.buttonEnabled == true && controls?.vibration == true
-    && controls?.led == false && controls?.peakProtection == true && controls?.sound == .stereo
+    && controls?.led == false && controls?.sound == .stereo
     && controls?.voiceSource == .second, "wireless receiver settings")
 expect(
   wirelessPair.transmitters[0].gainDB == -6 && wirelessPair.transmitters[1].gainDB == 4
     && wirelessPair.transmitters[0].charging == .charging
-    && wirelessPair.transmitters[1].charging == .complete
-    && wirelessPair.transmitters[0].equalizer == .original
-    && wirelessPair.transmitters[1].equalizer == .bright,
-  "per-mic signed gain, charging and EQ")
+    && wirelessPair.transmitters[1].charging == .complete,
+  "per-mic signed gain and charging")
 let changeGain = OBSBOTAudioChange.wireless(.gain(.first, -7), slots: wirelessPair.slots)
 expect(
   changeGain.available(on: wirelessPair) && !changeGain.available(on: pair),
@@ -857,14 +853,13 @@ expect(
 audioBytes[41] = 4
 wirelessBytes[0] = 255
 wirelessBytes[1] = 0x18
-wirelessBytes[12] = 255
 let secondOnly = expectNoThrow("second slot and newer firmware values") {
   try OBSBOTAudioStatus(status: audioBytes, selection: nil, wireless: wirelessBytes, voice: [1, 2])
 }
 expect(
   secondOnly.slots == [.second] && secondOnly.transmitters.first?.gainDB == 4
     && secondOnly.wireless?.button == nil && secondOnly.wireless?.sound == nil
-    && secondOnly.wireless?.voiceSource == nil && secondOnly.transmitters.first?.equalizer == nil,
+    && secondOnly.wireless?.voiceSource == nil,
   "unknown firmware fields do not select a default")
 expect(
   !muteSecond.available(on: secondOnly)

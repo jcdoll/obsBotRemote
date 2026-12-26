@@ -54,9 +54,9 @@ Open **Camera Controls** from the menu bar. **Refresh** reads the current settin
 
 ### Wireless microphones
 
-Turn on a paired wireless mic and click **Refresh** in **Camera Controls > Audio**. Each connected mic has a battery and charging indicator, transmitter mute, gain in 1 dB steps and an equalizer. Adjusting transmitter gain changes the signal before it reaches the Mac.
+Turn on a paired wireless mic and click **Refresh** in **Camera Controls > Audio**. Each connected mic has a battery and charging indicator, transmitter mute and gain in 1 dB steps. Adjusting transmitter gain changes the signal before it reaches the Mac.
 
-Noise reduction applies to all connected wireless mics. Expand **More Wireless Settings** for mono or stereo sound, loud peak reduction, the status LED, vibration and the function button. Enable the button to assign tracking, switching tracking mode, 1x zoom, auto framing or a recording command for OBSBOT Center. OBSBOT Remote does not record audio or video. Voice control source appears when the camera reports it.
+Noise reduction applies to all connected wireless mics. Expand **More Wireless Settings** for mono or stereo sound, the status LED, vibration and the function button. Enable the button to assign tracking, switching tracking mode, 1x zoom, auto framing or a recording command for OBSBOT Center. OBSBOT Remote does not record audio or video. Voice control source appears when the camera reports it. Wireless changes can take a few seconds to appear. The app waits for confirmation before enabling the controls again.
 
 If a setting cannot be confirmed, the app reports that and reads the settings again. Firmware support varies. After a mic connects or disconnects, click **Refresh** to update the list.
 

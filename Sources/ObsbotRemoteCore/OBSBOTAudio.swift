@@ -128,11 +128,24 @@ extension UVCController {
     try setExtensionUnitCurrent(
       unitID: OBSBOTRemoteProtocol.extensionUnitID, selector: selector,
       payload: change.packet(sequence: .random(in: 1...UInt16.max)))
-    for _ in 0..<3 {
+    // The Tiny 3 can take several seconds to publish transmitter changes.
+    // Send once and poll status. Never retry a gain step or follow a new mic.
+    let deadline = ContinuousClock.now + .seconds(5)
+    var attempts = 0
+    repeat {
       Thread.sleep(forTimeInterval: 0.08)
       let state = try readOBSBOTAudio()
       if change.confirmed(by: state) { return state }
-    }
+      attempts += 1
+      if case .wireless(_, let slots) = change {
+        guard state.slots == slots else {
+          throw UVCRequestError.invalidResponse(
+            operation: "Microphone", reason: "connected microphones changed")
+        }
+      } else if attempts == 3 {
+        break
+      }
+    } while ContinuousClock.now < deadline
     throw UVCRequestError.invalidResponse(
       operation: "Microphone", reason: "camera did not confirm the change")
   }

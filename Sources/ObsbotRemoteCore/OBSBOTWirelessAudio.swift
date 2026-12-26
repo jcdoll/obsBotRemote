@@ -9,10 +9,6 @@ public enum OBSBOTMicCharging: UInt8, Sendable {
   case off, sleep, charging, complete, overVoltage
 }
 
-public enum OBSBOTMicEQ: UInt8, CaseIterable, Sendable {
-  case off, original, full, bright
-}
-
 public enum OBSBOTMicButton: UInt8, CaseIterable, Sendable {
   case track, switchTracking, zoomOne, record, autoFrame
 }
@@ -28,7 +24,6 @@ public struct OBSBOTWirelessSettings: Sendable {
   public let vibration: Bool
   public let led: Bool
   public let sound: OBSBOTMicSound?
-  public let peakProtection: Bool
   public let voiceSource: OBSBOTMicSlot?
 
   init(bytes: [UInt8], voice: [UInt8]?) {
@@ -38,7 +33,6 @@ public struct OBSBOTWirelessSettings: Sendable {
     vibration = flags & 2 != 0
     led = flags & 4 != 0
     sound = OBSBOTMicSound(rawValue: (flags >> 3) & 3)
-    peakProtection = flags & 128 != 0
     if let voice, voice.count >= 2, voice[0] == 0 {
       voiceSource = OBSBOTMicSlot(rawValue: voice[1])
     } else {
@@ -54,7 +48,6 @@ public struct OBSBOTTransmitter: Sendable {
   public let charging: OBSBOTMicCharging?
   public let muted: Bool?
   public let gainDB: Int8?
-  public let equalizer: OBSBOTMicEQ?
   public let noiseReduction: OBSBOTNoiseReduction?
 
   init(slot: OBSBOTMicSlot, bytes: [UInt8]?) {
@@ -64,7 +57,6 @@ public struct OBSBOTTransmitter: Sendable {
     charging = bytes.flatMap { OBSBOTMicCharging(rawValue: $0[9 + index]) }
     muted = bytes.map { $0[2] & (1 << index) != 0 }
     gainDB = bytes.map { Int8(bitPattern: $0[5 + index]) }
-    equalizer = bytes.flatMap { OBSBOTMicEQ(rawValue: $0[11 + index]) }
     noiseReduction = bytes.flatMap { info in
       guard info[2] & (4 << index) != 0 else { return .off }
       let level = info[3 + index]
@@ -77,13 +69,11 @@ public struct OBSBOTTransmitter: Sendable {
 public enum OBSBOTWirelessChange: Sendable {
   case gain(OBSBOTMicSlot, Int8)
   case mute(OBSBOTMicSlot, Bool)
-  case equalizer(OBSBOTMicSlot, OBSBOTMicEQ)
   case noiseReduction(OBSBOTNoiseReduction)
   case button(OBSBOTMicButton)
   case buttonEnabled(Bool)
   case vibration(Bool)
   case led(Bool)
-  case peakProtection(Bool)
   case sound(OBSBOTMicSound)
   case voiceSource(OBSBOTMicSlot)
 
@@ -104,14 +94,11 @@ public enum OBSBOTWirelessChange: Sendable {
       let payload = OBSBOTRemoteProtocol.makeUInt32Payload(UInt32(bitPattern: Int32(gain)))
       return send(0xB5, payload, slot: slot)
     case .mute(let slot, let muted): return send(0xB7, [muted ? 1 : 0], slot: slot)
-    case .equalizer(let slot, let mode):
-      return feature(slot == .first ? 7 : 8, mode != .off, level: mode.rawValue)
     case .noiseReduction(let level): return feature(3, level != .off, level: level.rawValue)
     case .button(let button): return send(0x301, [button.rawValue])
     case .buttonEnabled(let enabled): return feature(0, enabled)
     case .vibration(let enabled): return feature(1, enabled)
     case .led(let enabled): return feature(2, enabled)
-    case .peakProtection(let enabled): return feature(6, enabled)
     case .sound(let mode): return send(0x303, [mode.rawValue])
     case .voiceSource(let slot):
       // Tiny 3 sends this command with a reply request, unlike the other setters.
@@ -129,12 +116,11 @@ public enum OBSBOTWirelessChange: Sendable {
       guard let current = state.mic(slot)?.gainDB else { return false }
       return abs(Int(current) - Int(value)) == 1
     case .mute(let slot, _): return state.mic(slot)?.muted != nil
-    case .equalizer(let slot, _): return state.mic(slot)?.equalizer != nil
     case .noiseReduction: return state.transmitters.allSatisfy { $0.noiseReduction != nil }
     case .button: return settings.button != nil && settings.buttonEnabled
     case .sound: return settings.sound != nil
     case .voiceSource(let slot): return settings.voiceSource != nil && state.mic(slot) != nil
-    case .buttonEnabled, .vibration, .led, .peakProtection: return true
+    case .buttonEnabled, .vibration, .led: return true
     }
   }
 
@@ -143,14 +129,12 @@ public enum OBSBOTWirelessChange: Sendable {
     switch self {
     case .gain(let slot, let value): return state.mic(slot)?.gainDB == value
     case .mute(let slot, let value): return state.mic(slot)?.muted == value
-    case .equalizer(let slot, let value): return state.mic(slot)?.equalizer == value
     case .noiseReduction(let level):
       return state.transmitters.allSatisfy { $0.noiseReduction == level }
     case .button(let value): return settings.button == value
     case .buttonEnabled(let value): return settings.buttonEnabled == value
     case .vibration(let value): return settings.vibration == value
     case .led(let value): return settings.led == value
-    case .peakProtection(let value): return settings.peakProtection == value
     case .sound(let value): return settings.sound == value
     case .voiceSource(let value): return settings.voiceSource == value
     }
