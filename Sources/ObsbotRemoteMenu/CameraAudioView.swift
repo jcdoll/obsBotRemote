@@ -6,49 +6,54 @@ struct CameraAudioView: View {
   @State private var editingVolume: Float?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: CameraControlsLayout.sectionSpacing) {
       if let audio = model.audio {
-        Text("Microphone").font(.headline)
         if let status = audio.status {
-          LabeledContent("Active source", value: sourceName(status))
-          if let automatic = status.automatic {
-            Toggle(
-              "Switch microphones automatically",
-              isOn: Binding(
-                get: { automatic },
-                set: {
-                  model.refreshAudio(change: .automatic($0))
-                }))
-          } else {
-            Text("Automatic switching unavailable").foregroundStyle(.secondary)
-          }
-          if status.source == .builtIn {
-            if let pickup = status.pickup {
-              Picker(
-                "Built-in pickup mode",
-                selection: Binding(
-                  get: { pickup }, set: { model.refreshAudio(change: .pickup($0)) })
-              ) {
-                ForEach(OBSBOTPickupMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode)
-                }
-              }
+          VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
+            Text("Microphone").font(.headline)
+            LabeledContent("Active source", value: sourceName(status))
+            if let automatic = status.automatic {
+              Toggle(
+                "Switch microphones automatically",
+                isOn: Binding(
+                  get: { automatic },
+                  set: {
+                    model.refreshAudio(change: .automatic($0))
+                  }))
             } else {
-              Text("Pickup mode unavailable").foregroundStyle(.secondary)
+              Text("Automatic switching unavailable").foregroundStyle(.secondary)
+            }
+            if status.source == .builtIn {
+              if let pickup = status.pickup {
+                Picker(
+                  "Built-in pickup mode",
+                  selection: Binding(
+                    get: { pickup }, set: { model.refreshAudio(change: .pickup($0)) })
+                ) {
+                  ForEach(OBSBOTPickupMode.allCases, id: \.self) { mode in
+                    Text(mode.title).tag(mode)
+                  }
+                }
+              } else {
+                Text("Pickup mode unavailable").foregroundStyle(.secondary)
+              }
             }
           }
-          Divider()
-          wireless(status)
+          VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
+            wireless(status)
+          }
         } else {
           Text("Camera audio settings unavailable. Check the connection and refresh.")
             .foregroundStyle(.secondary)
         }
-        Divider()
-        Text("Mac Input").font(.headline)
-        if let input = audio.input {
-          macInput(input)
-        } else {
-          Text("Connect a single Tiny 3 microphone to adjust the Mac input.").foregroundStyle(
-            .secondary)
+        VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
+          Text("Mac Input").font(.headline)
+          if let input = audio.input {
+            macInput(input)
+          } else {
+            Text("Connect a single Tiny 3 microphone to adjust the Mac input.").foregroundStyle(
+              .secondary)
+          }
         }
       } else if model.audioBusy {
         ProgressView("Reading microphone settings\u{2026}").controlSize(.small)

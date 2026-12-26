@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum CameraControlsLayout {
+  static let rowSpacing: CGFloat = 10
+  static let sectionSpacing: CGFloat = 22
+}
+
 struct CameraControlsWindowView: View {
   enum Page: String {
     case camera = "Camera"
@@ -65,10 +70,10 @@ struct CameraControlsWindowView: View {
   }
 
   private var camera: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack(alignment: .top, spacing: 24) {
-        VStack(spacing: 8) {
-          Text("Gimbal").font(.headline)
+    VStack(alignment: .leading, spacing: CameraControlsLayout.sectionSpacing) {
+      HStack(alignment: .top, spacing: 40) {
+        VStack(spacing: CameraControlsLayout.rowSpacing) {
+          Text("Gimbal").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
           VStack(spacing: 6) {
             iconButton("arrow.up", help: "Tilt up") { viewModel.move(.up) }
             HStack(spacing: 6) {
@@ -84,9 +89,9 @@ struct CameraControlsWindowView: View {
           }
           .font(.callout).monospacedDigit().foregroundStyle(.secondary)
         }
+        .fixedSize(horizontal: true, vertical: false)
         .disabled(viewModel.runStatus != .run)
-        Divider().frame(height: 140)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
           Text("Step Size").font(.headline)
           Stepper(value: $viewModel.panTiltStep, in: 3_600...72_000, step: 3_600) {
             LabeledContent("Pan and tilt", value: "\(viewModel.panTiltStep / 3600)\u{00B0}")
@@ -98,7 +103,6 @@ struct CameraControlsWindowView: View {
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.monospacedDigit()
       }
-      Divider()
       HStack {
         Text("Zoom").font(.headline)
         iconButton("minus", help: "Zoom out") { viewModel.zoomOut() }
@@ -112,8 +116,7 @@ struct CameraControlsWindowView: View {
           .frame(minWidth: 32, alignment: .trailing)
       }
       .disabled(viewModel.runStatus != .run)
-      Divider()
-      VStack(alignment: .leading, spacing: 9) {
+      VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
         HStack {
           Text("AI Mode").font(.headline)
           if let note = viewModel.aiModeNote { Text(note).foregroundStyle(.secondary) }
@@ -136,7 +139,6 @@ struct CameraControlsWindowView: View {
       }
       .disabled(viewModel.runStatus != .run)
       Spacer(minLength: 0)
-      Divider()
       HStack {
         Spacer()
         Button("Factory Reset\u{2026}", role: .destructive) { showingResetConfirmation = true }
@@ -148,84 +150,87 @@ struct CameraControlsWindowView: View {
   }
 
   private var image: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Lens and Exposure").font(.headline)
-      Picker(
-        "Field of View",
-        selection: Binding(
-          get: { viewModel.fieldOfViewChoice },
-          set: { viewModel.setFieldOfView($0) })
-      ) {
-        ForEach(CameraFieldOfViewChoice.allCases) { choice in
-          Text(choice.title).tag(choice)
+    VStack(alignment: .leading, spacing: CameraControlsLayout.sectionSpacing) {
+      VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
+        Text("Lens and Exposure").font(.headline)
+        Picker(
+          "Field of View",
+          selection: Binding(
+            get: { viewModel.fieldOfViewChoice },
+            set: { viewModel.setFieldOfView($0) })
+        ) {
+          ForEach(CameraFieldOfViewChoice.allCases) { choice in
+            Text(choice.title).tag(choice)
+          }
         }
+        .pickerStyle(.segmented)
+        Toggle(
+          "HDR",
+          isOn: Binding(get: { viewModel.hdrEnabled }, set: { viewModel.setHDR($0) })
+        )
+        Toggle(
+          "Face-based Auto Exposure",
+          isOn: Binding(
+            get: { viewModel.faceAutoExposureEnabled },
+            set: { viewModel.setFaceAutoExposure($0) })
+        )
+        Toggle(
+          "Face-based Auto Focus",
+          isOn: Binding(
+            get: { viewModel.faceAutoFocusEnabled },
+            set: { viewModel.setFaceAutoFocus($0) })
+        )
       }
-      .pickerStyle(.segmented)
-      Toggle(
-        "HDR",
-        isOn: Binding(get: { viewModel.hdrEnabled }, set: { viewModel.setHDR($0) })
-      )
-      Toggle(
-        "Face-based Auto Exposure",
-        isOn: Binding(
-          get: { viewModel.faceAutoExposureEnabled },
-          set: { viewModel.setFaceAutoExposure($0) })
-      )
-      Toggle(
-        "Face-based Auto Focus",
-        isOn: Binding(
-          get: { viewModel.faceAutoFocusEnabled },
-          set: { viewModel.setFaceAutoFocus($0) })
-      )
-      Divider()
-      Text("Picture").font(.headline)
-      imageSlider(
-        title: "Brightness",
-        value: Binding(
-          get: { viewModel.brightnessValue },
-          set: { viewModel.setDisplayedBrightness($0) }),
-        range: viewModel.brightnessRange,
-        available: viewModel.brightnessAvailable,
-        commit: viewModel.setBrightnessFromSlider
-      )
-      imageSlider(
-        title: "Contrast",
-        value: Binding(
-          get: { viewModel.contrastValue },
-          set: { viewModel.setDisplayedContrast($0) }),
-        range: viewModel.contrastRange,
-        available: viewModel.contrastAvailable,
-        commit: viewModel.setContrastFromSlider
-      )
-      imageSlider(
-        title: "Saturation",
-        value: Binding(
-          get: { viewModel.saturationValue },
-          set: { viewModel.setDisplayedSaturation($0) }),
-        range: viewModel.saturationRange,
-        available: viewModel.saturationAvailable,
-        commit: viewModel.setSaturationFromSlider
-      )
-      Divider()
-      Toggle(
-        "Auto White Balance",
-        isOn: Binding(
-          get: { viewModel.whiteBalanceAuto },
-          set: { viewModel.setWhiteBalanceAuto($0) })
-      )
-      .disabled(!viewModel.whiteBalanceAutoAvailable)
-      imageSlider(
-        title: "Temperature",
-        value: Binding(
-          get: { viewModel.whiteBalanceValue },
-          set: { viewModel.setDisplayedWhiteBalance($0) }),
-        range: viewModel.whiteBalanceRange,
-        available: viewModel.whiteBalanceAvailable && !viewModel.whiteBalanceAuto,
-        unit: " K",
-        commit: viewModel.setWhiteBalanceFromSlider
-      )
+      VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
+        Text("Picture").font(.headline)
+        imageSlider(
+          title: "Brightness",
+          value: Binding(
+            get: { viewModel.brightnessValue },
+            set: { viewModel.setDisplayedBrightness($0) }),
+          range: viewModel.brightnessRange,
+          available: viewModel.brightnessAvailable,
+          commit: viewModel.setBrightnessFromSlider
+        )
+        imageSlider(
+          title: "Contrast",
+          value: Binding(
+            get: { viewModel.contrastValue },
+            set: { viewModel.setDisplayedContrast($0) }),
+          range: viewModel.contrastRange,
+          available: viewModel.contrastAvailable,
+          commit: viewModel.setContrastFromSlider
+        )
+        imageSlider(
+          title: "Saturation",
+          value: Binding(
+            get: { viewModel.saturationValue },
+            set: { viewModel.setDisplayedSaturation($0) }),
+          range: viewModel.saturationRange,
+          available: viewModel.saturationAvailable,
+          commit: viewModel.setSaturationFromSlider
+        )
+      }
+      VStack(alignment: .leading, spacing: CameraControlsLayout.rowSpacing) {
+        Toggle(
+          "Auto White Balance",
+          isOn: Binding(
+            get: { viewModel.whiteBalanceAuto },
+            set: { viewModel.setWhiteBalanceAuto($0) })
+        )
+        .disabled(!viewModel.whiteBalanceAutoAvailable)
+        imageSlider(
+          title: "Temperature",
+          value: Binding(
+            get: { viewModel.whiteBalanceValue },
+            set: { viewModel.setDisplayedWhiteBalance($0) }),
+          range: viewModel.whiteBalanceRange,
+          available: viewModel.whiteBalanceAvailable && !viewModel.whiteBalanceAuto,
+          unit: " K",
+          commit: viewModel.setWhiteBalanceFromSlider
+        )
+      }
       Spacer(minLength: 0)
-      Divider()
       HStack {
         Spacer()
         Button("Reset Image", action: viewModel.resetImageControls)

@@ -134,3 +134,5 @@ The SDK for OBSBOT Center 2.1.0.10 describes the packed fields in `Device::Camer
 The SDK's RM commands use selector 2, V3 set 2, route 2. Audio selection uses `0x22A` and `0x22B`. Wireless status uses `0x300` with a 16-byte `DevTWSInfo` reply. Noise reduction uses `0x302` with function 3, an enable byte and a little-endian level. The window rechecks the connected slots before writing and reads back each setting.
 
 Core Audio exposes input volume and mute on the main input element of the OBSBOT Tiny 3 Microphone USB device. These are shared macOS device settings. Reading and changing them does not open a capture stream.
+
+On the Tiny 3 with one active wireless transmitter, the source changed from built-in to wireless and only the first slot was online. When noise reduction was off, the receiver still reported a medium level. Use the enable bit to determine whether suppression is active. Direct read-only SDK queries for transmitter 1 confirmed the receiver's gain, mute and battery readings. The transmitter gain in dB is reported separately from the Mac input volume control.
