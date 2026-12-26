@@ -131,8 +131,14 @@ swift run obsbot-remote camera-gesture --gesture-mode close-up --gesture-zoom-ra
 
 The SDK for OBSBOT Center 2.1.0.10 describes the packed fields in `Device::CameraStatus.tiny`. Selector 6 byte 40 stores the source in bits 0-2 and the built-in pickup mode in bits 3-7. Byte 41 distinguishes 2.4 GHz and Bluetooth in bit 0 and reports online transmitter slots in bits 1-2. The receiver can return settings for offline slots. Only show details for online slots. The built-in mode command uses `cameraSetAudioModeU` with source zero.
 
-The SDK's RM commands use selector 2, V3 set 2, route 2. Audio selection uses `0x22A` and `0x22B`. Wireless status uses `0x300` with a 16-byte `DevTWSInfo` reply. Noise reduction uses `0x302` with function 3, an enable byte and a little-endian level. The window rechecks the connected slots before writing and reads back each setting.
+The camera receiver commands use selector 2, V3 set 2, route 2. Audio selection uses `0x22A` and `0x22B`. Wireless status uses `0x300` with a 16-byte `DevTWSInfo` reply. Noise reduction uses `0x302` with function 3, an enable byte and a little-endian level. The window rechecks the connected slots before writing and reads back each setting.
 
 Core Audio exposes input volume and mute on the main input element of the OBSBOT Tiny 3 Microphone USB device. These are shared macOS device settings. Reading and changing them does not open a capture stream.
 
 On the Tiny 3 with one active wireless transmitter, the source changed from built-in to wireless and only the first slot was online. When noise reduction was off, the receiver still reported a medium level. Use the enable bit to determine whether suppression is active. Direct read-only SDK queries for transmitter 1 confirmed the receiver's gain, mute and battery readings. The transmitter gain in dB is reported separately from the Mac input volume control.
+
+The Tiny 3 audio path checks USB vendor and product 3564:FF02 before sending any commands. Other products reuse some of the wireless command IDs for unrelated features. The receiver's 16-byte status includes shared button, LED, vibration, sound and dynamic range compression flags. It also carries separate mute, noise, signed dB gain, battery, charging and EQ fields for each slot. The UI checks the online slot list again before a change and verifies the result against fresh status.
+
+- The SDK maps transmitter gain and mute to set `0x13` commands `0xB5` and `0xB7` on routes `0x58` and `0x98` for slots 1 and 2. Gain uses a signed little-endian 32-bit payload. The control allows one dB steps from the current reported gain because the SDK does not specify the firmware limits.
+- Camera set 2 uses `0x301` for button assignment, `0x302` for individual features and `0x303` for sound mode. The SDK's async sender sets the no-response bit on these writes, yielding flag `0x25`. State confirmation uses a separate read.
+- Tiny 3 voice control uses `0x261` to read a success byte and slot, and `0x260` with flag `0x21` and payload `00 <slot>` to select an online microphone. A missing or invalid reply hides the selector.

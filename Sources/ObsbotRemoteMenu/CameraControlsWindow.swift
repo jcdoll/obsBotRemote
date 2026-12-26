@@ -44,7 +44,7 @@ struct CameraControlsWindowView: View {
         image
           .tabItem { Text(Page.image.rawValue) }.tag(Page.image)
         CameraAudioView(model: viewModel)
-          .padding(18)
+          .padding(15)
           .tabItem { Text(Page.audio.rawValue) }.tag(Page.audio)
       }
     }

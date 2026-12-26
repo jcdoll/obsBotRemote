@@ -13,13 +13,6 @@ public enum OBSBOTNoiseReduction: UInt8, Sendable, CaseIterable {
   case off, low, medium, high
 }
 
-public struct OBSBOTTransmitter: Sendable {
-  public let number: Int
-  public let battery: UInt8?
-  public let muted: Bool?
-  public let noiseReduction: OBSBOTNoiseReduction?
-}
-
 /// The status mask determines presence. DevTWSInfo can retain settings after disconnect.
 public struct OBSBOTAudioStatus: Sendable {
   public enum Source: UInt8, Sendable {
@@ -32,8 +25,17 @@ public struct OBSBOTAudioStatus: Sendable {
   public let automatic: Bool?
   public let transmitters: [OBSBOTTransmitter]
 
+  public let wireless: OBSBOTWirelessSettings?
+  public var slots: [OBSBOTMicSlot] { transmitters.map(\.slot) }
+
+  func mic(_ slot: OBSBOTMicSlot) -> OBSBOTTransmitter? {
+    transmitters.first { $0.slot == slot }
+  }
+
   /// Decode SDK CameraStatus.tiny and optional AudioSelectAttr and DevTWSInfo replies.
-  public init(status: [UInt8], selection: [UInt8]?, wireless: [UInt8]?) throws {
+  public init(status: [UInt8], selection: [UInt8]?, wireless: [UInt8]?, voice: [UInt8]? = nil)
+    throws
+  {
     guard status.count >= 42, status[0] >= 42 else {
       throw UVCRequestError.invalidResponse(
         operation: "Tiny 3 audio", reason: "missing audio status")
@@ -47,18 +49,11 @@ public struct OBSBOTAudioStatus: Sendable {
       automatic = nil
     }
     let mask = bluetooth ? 0 : (status[41] >> 1) & 3
-    transmitters = (0...1).compactMap { index in
-      guard mask & (1 << index) != 0 else { return nil }
-      guard let wireless, wireless.count == 16 else {
-        return OBSBOTTransmitter(number: index + 1, battery: nil, muted: nil, noiseReduction: nil)
-      }
-      let enabled = wireless[2] & (4 << index) != 0
-      let battery = wireless[7 + index]
-      let level = wireless[3 + index]
-      return OBSBOTTransmitter(
-        number: index + 1,
-        battery: battery <= 100 ? battery : nil, muted: wireless[2] & (1 << index) != 0,
-        noiseReduction: enabled ? (level == 0 ? nil : OBSBOTNoiseReduction(rawValue: level)) : .off)
+    let info = mask != 0 && wireless?.count == 16 ? wireless : nil
+    self.wireless = info.map { OBSBOTWirelessSettings(bytes: $0, voice: voice) }
+    transmitters = OBSBOTMicSlot.allCases.compactMap { slot in
+      guard mask & slot.rawValue != 0 else { return nil }
+      return OBSBOTTransmitter(slot: slot, bytes: info)
     }
   }
 }
@@ -66,7 +61,7 @@ public struct OBSBOTAudioStatus: Sendable {
 public enum OBSBOTAudioChange: Sendable {
   case pickup(OBSBOTPickupMode)
   case automatic(Bool)
-  case noiseReduction(OBSBOTNoiseReduction, microphones: [Int])
+  case wireless(OBSBOTWirelessChange, slots: [OBSBOTMicSlot])
 
   /// SDK 2.1.0.10 cameraSetAudioModeU, cameraSetAudioSelect and cameraSetTWSFuncR.
   public func packet(sequence: UInt16) -> [UInt8] {
@@ -76,14 +71,9 @@ public enum OBSBOTAudioChange: Sendable {
       bytes[0...3] = [0x22, 2, 0, mode.rawValue]
       return bytes
     case .automatic(let enabled):
-      return OBSBOTRemoteProtocol.makeV3CommandPacket(
-        flag: 0x21, route: 2, v3CommandSet: 2,
+      return OBSBOTRemoteProtocol.makeRMCommandPacket(
         v3CommandID: 0x22B, payload: [enabled ? 1 : 0], sequence: sequence)
-    case .noiseReduction(let level, _):
-      return OBSBOTRemoteProtocol.makeV3CommandPacket(
-        flag: 0x21, route: 2, v3CommandSet: 2,
-        v3CommandID: 0x302, payload: [3, level == .off ? 0 : 1, level.rawValue, 0],
-        sequence: sequence)
+    case .wireless(let change, _): return change.packet(sequence: sequence)
     }
   }
 
@@ -92,19 +82,16 @@ public enum OBSBOTAudioChange: Sendable {
     switch self {
     case .pickup: state.source == .builtIn && state.pickup != nil
     case .automatic: state.automatic != nil
-    case .noiseReduction(_, let microphones):
-      !microphones.isEmpty && microphones == state.transmitters.map(\.number)
-        && state.transmitters.allSatisfy { $0.noiseReduction != nil }
+    case .wireless(let change, let slots):
+      !slots.isEmpty && slots == state.slots && change.available(on: state)
     }
   }
 
   func confirmed(by state: OBSBOTAudioStatus) -> Bool {
-    guard available(on: state) else { return false }
     switch self {
-    case .pickup(let mode): return state.pickup == mode
-    case .automatic(let enabled): return state.automatic == enabled
-    case .noiseReduction(let level, _):
-      return state.transmitters.allSatisfy { $0.noiseReduction == level }
+    case .pickup(let mode): state.source == .builtIn && state.pickup == mode
+    case .automatic(let enabled): state.automatic == enabled
+    case .wireless(let change, let slots): slots == state.slots && change.confirmed(by: state)
     }
   }
 }
@@ -112,13 +99,18 @@ public enum OBSBOTAudioChange: Sendable {
 extension UVCController {
   /// Read only active transmitter details. A missing optional reply leaves that control unavailable.
   public func readOBSBOTAudio() throws -> OBSBOTAudioStatus {
+    // Other products reuse 0x300...0x305 for unrelated commands.
+    guard vendorID == 0x3564, productID == 0xFF02 else {
+      throw UVCRequestError.unsupportedControl("Tiny 3 microphone")
+    }
     let bytes = try readExtensionUnitCurrent(
       unitID: OBSBOTRemoteProtocol.extensionUnitID,
       selector: OBSBOTRemoteProtocol.statusSelector, length: OBSBOTRemoteProtocol.uvcPacketLength)
     let status = try OBSBOTAudioStatus(status: bytes, selection: nil, wireless: nil)
     return try OBSBOTAudioStatus(
       status: bytes, selection: try? readAudioParameter(0x22A),
-      wireless: status.transmitters.isEmpty ? nil : try? readAudioParameter(0x300))
+      wireless: status.transmitters.isEmpty ? nil : try? readAudioParameter(0x300),
+      voice: status.transmitters.isEmpty ? nil : try? readAudioParameter(0x261))
   }
 
   /// Require both a current compatible source and a positive readback.
